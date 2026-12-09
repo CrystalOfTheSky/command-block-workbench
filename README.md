@@ -1,59 +1,61 @@
-# Command Block Workbench · 命令方块查找与替换
+*:The whole project is done by vibe coding (GPT-6.2 Sol).
 
-适用于 Minecraft Java 版 1.21.11 的 Fabric 模组。在世界中框选或逐个选中命令方块，预览文本替换、勾选目标并批量保存，也可撤销上次替换。
+# Command Block Workbench
 
-A Fabric mod for Minecraft Java Edition 1.21.11. Select command blocks, preview literal find-and-replace results, apply the checked changes, and undo the last batch. The interface supports English and Simplified Chinese.
+A Fabric mod for Minecraft Java Edition 1.21.11. Select command blocks, preview literal find-and-replace results, apply checked changes, and undo the last batch. The mod also includes a command clipboard wrench for copying and pasting commands between command blocks. The interface supports English and Simplified Chinese.
 
-[发布版本 / Releases](https://github.com/CrystalOfTheSky/command-block-workbench/releases) · [更新记录 / Changelog](CHANGELOG.md) · [反馈问题 / Issues](https://github.com/CrystalOfTheSky/command-block-workbench/issues)
+[Releases](https://github.com/CrystalOfTheSky/command-block-workbench/releases) · [Changelog](CHANGELOG.md) · [Issues](https://github.com/CrystalOfTheSky/command-block-workbench/issues)
 
-## 安装
+## Installation
 
-1. 在启动器中安装 Minecraft 1.21.11 对应的 Fabric Loader 0.18.4 或更高版本，使用 Java 21。
-2. 将 Fabric API 0.141.2 或更高的 1.21.11 版本和 `command-block-workbench-1.2.0.jar` 放入该实例的 `mods` 文件夹。升级时，先移出旧版模组 JAR。
-3. 启动 Fabric 1.21.11 实例。
+1. Install Fabric Loader 0.18.4 or newer for Minecraft 1.21.11 and use Java 21.
+2. Put Fabric API 0.141.2 or newer for Minecraft 1.21.11 and `command-block-workbench-1.2.0.jar` in the instance's `mods` folder. Remove older versions of this mod before upgrading.
+3. Launch the Fabric 1.21.11 profile.
 
-macOS 官方启动器默认使用 `~/Library/Application Support/minecraft/mods`。如果启动器给 1.21.11 实例单独设置了游戏目录，请使用该实例自己的 `mods` 文件夹。
+The default Minecraft Launcher game directory on macOS is `~/Library/Application Support/minecraft`, with mods in its `mods` subfolder. If your launcher uses a separate game directory for the 1.21.11 instance, use that instance's `mods` folder.
 
-单人存档装一份即可。专用服务器和所有连接的客户端都需安装同一版本的模组，并安装 Fabric API。
+A singleplayer world needs one installation. Multiplayer requires the same mod version and Fabric API on the dedicated server and every client that uses the mod.
 
-## 使用
+## Command Block Selection Tool
 
-1. 用具备原版命令方块编辑权限的玩家进入创造模式。单人世界启用作弊，专用服务器为该玩家授予至少 2 级管理员权限。
-2. 在创造物品栏的「工具与实用物品」找到**命令方块选区工具**，或输入：
+The selection tool is in the Creative inventory's Tools and Utilities tab. You can also obtain it with:
 
-   ```mcfunction
-   /give @s commandworkbench:selection_tool
-   ```
+```mcfunction
+/give @s commandworkbench:selection_tool
+```
 
-3. 主手持有工具，潜行＋右键打开面板，对着方块或空处都可以。点击「模式」按钮切换选区模式，再关闭面板到世界里选点。
-   - **长方体模式**默认启用。左键方块设角点一，右键设角点二。两个角可以按任意顺序设置，也可以落在同一格。
-   - **自由选区模式**下，右键方块选中，左键方块取消选中。可以逐个选择相隔很远的方块，面板会显示选中数量。两种模式下左键都不会破坏方块。
-4. 点击面板上的「取消选区」可清空当前模式的选区和预览。两个模式各自保留所选的角点或方块，切换回来可以继续使用。
-5. 输入查找内容和替换内容，点「查找并预览」。替换框留空会删除命中的文字。匹配区分大小写，同一条命令内的多处匹配会一起替换。
-6. 点击每行左侧可取消勾选本次替换目标，点击命令文本可查看并复制完整的替换前后文本。点「替换勾选项」保存，或点「撤销上次替换」恢复。
+Hold the tool in your main hand and sneak-right-click a block or empty space to open the workbench. Use the mode button to switch selection modes, then close the panel to select blocks in the world.
 
-### 指令剪贴板扳手
+- **Cuboid mode** is enabled by default. Left-click a block to set corner 1 and right-click a block to set corner 2. Set the corners in either order. They can also point to the same block.
+- **Free selection mode** lets you select blocks independently. Right-click to select a block and left-click to deselect it. The selected blocks can be anywhere in the world, and the panel shows the selection count. Left-clicking with the tool does not break blocks in either mode.
+- **Clear Selection** clears the selection and preview for the active mode. Cuboid and free selections are stored separately, so you can switch back to a previous selection.
 
-在创造物品栏的「工具与实用物品」找到橙金色的**指令剪贴板扳手**，或运行 `/give @s commandworkbench:clipboard_tool`。
+Enter the find and replacement text, then choose **Preview**. Leaving the replacement field blank deletes each match. Matching is literal and case-sensitive, and every occurrence in each command is replaced. In the result list, click the checkbox to exclude a command block from this batch. Click a command to inspect and copy its full before and after text. Choose **Replace selected** to apply the checked rows or **Undo last batch** to restore the previous commands.
 
-1. 主手拿着剪贴板扳手，左键命令方块复制指令。
-2. 右键另一个命令方块粘贴并替换其指令。目标不必与源方块相邻。
-3. 潜行＋右键方块或空处打开剪贴板面板。在多行编辑器中修改指令，再点「保存修改」。
-4. 面板列出最近 8 条历史记录。选中一条记录可查看和修改其内容，点「恢复记录」可将它设为当前指令。「取消复制」会清除当前指令并保留历史记录。
-5. 在目标方块附近打开面板，点「撤销粘贴」可恢复上一次粘贴前的指令。撤销前会检查目标是否仍保留刚粘贴的指令。
+## Command Clipboard Wrench
 
-剪贴板按玩家保存。断开连接或重启服务器后会清除当前指令、历史记录和撤销记录。
+The orange clipboard wrench is in the Creative inventory's Tools and Utilities tab. You can also obtain it with:
 
-每次预览扫描选区内已加载的普通、循环和连锁命令方块。面板会提示跳过的未加载区块数量。长方体选区最多覆盖 1,024 个区块。自由选区可以持续添加零散方块，每次预览仍最多显示 2,048 个命中方块或 240,000 个前后文本字符。单条命令上限是 32,500 个字符。
+```mcfunction
+/give @s commandworkbench:clipboard_tool
+```
 
-提交或撤销前，服务端会核对所有目标的当前文本。如果发现冲突或目标所在区块已卸载，面板会提示坐标，整批操作停止。撤销记录保留到本次连接结束，只能在原维度撤销。
+1. Hold the wrench in your main hand and left-click a command block to copy its command.
+2. Right-click another command block to replace its command with the copied text. The target can be far from the source.
+3. Sneak-right-click a block or empty space to open the clipboard panel. Edit the command in the multiline editor and choose **Save changes**.
+4. The panel keeps the most recent eight history entries. Select an entry to inspect or edit it, or choose **Restore entry** to make it the current clipboard text. **Clear clipboard** clears the current text and preserves history.
+5. Open the panel near the target block and choose **Undo paste** to restore the command from before the last paste. The mod checks that the target still contains the pasted text before undoing it.
 
-## 从源码构建
+Clipboard data is stored per player for the current connection. The current command, history, and undo record are cleared when the player disconnects or the server restarts.
 
-用 Java 21 在项目目录执行 `./gradlew build`，Windows 用 `gradlew.bat build`。构建产物位于 `build/libs/`。
+## Selection and Operation Limits
 
-## English quick start
+Preview scans only loaded chunks and reports how many unloaded chunks were skipped. A cuboid selection can cover at most 1,024 chunks. Free selection can include blocks across the world, but each preview is limited to 2,048 matching command blocks or 240,000 characters of before-and-after text. A single command is limited to 32,500 characters.
 
-Install Java 21, Fabric Loader 0.18.4 or newer for Minecraft 1.21.11, and Fabric API 0.141.2 or newer for 1.21.11. Put the release JAR and Fabric API in the instance's `mods` folder. For multiplayer, install the same mod version on the dedicated server and all connecting clients.
+Before applying or undoing a batch replacement, the server checks every target's current block and command. If a target changed or its chunk is unloaded, the entire batch stops. Batch undo history is kept for the current player connection and can only be used in the original dimension.
 
-In Creative mode with command-block editing permissions, run `/give @s commandworkbench:selection_tool` for batch find-and-replace or `/give @s commandworkbench:clipboard_tool` to copy and paste individual command-block commands. The orange clipboard wrench copies with left-click, pastes with right-click, and opens its editable multiline clipboard and history with sneak-right-click.
+Command block editing requires vanilla command block permissions. In singleplayer, enable cheats and use Creative mode. On a dedicated server, the player needs at least operator level 2.
+
+## Build from Source
+
+Use Java 21 and run `./gradlew build` from the project directory. On Windows, run `gradlew.bat build`. The release JAR is written to `build/libs/`.
