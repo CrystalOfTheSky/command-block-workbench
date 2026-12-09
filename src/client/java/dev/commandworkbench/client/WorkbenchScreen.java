@@ -13,10 +13,8 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import org.lwjgl.glfw.GLFW;
@@ -29,15 +27,9 @@ import static dev.commandworkbench.CommandWorkbench.coordinates;
 import static dev.commandworkbench.CommandWorkbench.message;
 import static dev.commandworkbench.WorkbenchPackets.MAX_COMMAND_LENGTH;
 
-final class WorkbenchScreen extends Screen {
+final class WorkbenchScreen extends WorkbenchPanel {
     private static final int ROW_HEIGHT = 37;
     private static final int LIST_TOP = 131;
-    private static final int WHITE = 0xFFF1F5FA;
-    private static final int MUTED = 0xFFABBDCC;
-    private static final int ACCENT = 0xFF72E8BA;
-    private static final int RED = 0xFFFF9589;
-    private static final int PANEL = 0xF0152130;
-    private static final int BORDER = 0xFF456076;
 
     private Selection selection;
     private final BitSet checked = new BitSet();
@@ -55,8 +47,6 @@ final class WorkbenchScreen extends Screen {
     private Component status;
     private String search = "";
     private String replacement = "";
-    private int left;
-    private int right;
     private int listBottom;
     private int visibleRows;
     private EditBox searchBox;
@@ -81,9 +71,7 @@ final class WorkbenchScreen extends Screen {
 
     @Override
     protected void init() {
-        int panelWidth = Math.min(width - 16, 680);
-        left = (width - panelWidth) / 2;
-        right = left + panelWidth;
+        super.init();
         listBottom = Math.max(LIST_TOP + ROW_HEIGHT, height - 69);
         visibleRows = Math.max(1, (listBottom - LIST_TOP) / ROW_HEIGHT);
         offset = Math.min(offset, maxOffset());
@@ -132,12 +120,6 @@ final class WorkbenchScreen extends Screen {
         field.setValue(value);
         field.setResponder(onChange);
         return addRenderableWidget(field);
-    }
-
-    private Button button(String label, int x, int y, int width, Runnable action) {
-        Component caption = message(label);
-        return addRenderableWidget(Button.builder(caption, ignored -> action.run())
-                .bounds(x, y, width, 19).tooltip(Tooltip.create(caption)).build());
     }
 
     private boolean isFree() {
@@ -433,15 +415,8 @@ final class WorkbenchScreen extends Screen {
     }
 
     @Override
-    public boolean isPauseScreen() {
-        return false;
-    }
-
-    @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        graphics.fill(left, 6, right, height - 4, PANEL);
-        graphics.renderOutline(left, 6, right - left, height - 10, BORDER);
-        graphics.drawCenteredString(font, title, width / 2, 13, WHITE);
+        drawPanel(graphics);
         Component selectionSummary;
         if (isFree()) {
             selectionSummary = message("screen.points", selection.freeCount());
@@ -511,11 +486,4 @@ final class WorkbenchScreen extends Screen {
         graphics.disableScissor();
     }
 
-    private void clipped(GuiGraphics graphics, Component text, int x, int y, int rightEdge, int color) {
-        int maxWidth = rightEdge - x;
-        if (maxWidth > 0) {
-            graphics.drawString(font, Language.getInstance().getVisualOrder(font.substrByWidth(text, maxWidth)),
-                    x, y, color);
-        }
-    }
 }

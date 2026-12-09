@@ -3,7 +3,7 @@
   "id": "commandworkbench",
   "version": "${version}",
   "name": "Command Block Workbench",
-  "description": "Select command blocks with cuboid or free selection and preview, apply, or undo literal replacements.",
+  "description": "Select command blocks, find and replace commands in batches, or copy command block commands with a dedicated clipboard tool.",
   "environment": "*",
   "entrypoints": {
     "main": ["dev.commandworkbench.CommandWorkbench"],

@@ -17,6 +17,8 @@ import java.util.Optional;
 
 public final class WorkbenchPackets {
     public static final int MAX_COMMAND_LENGTH = 32_500;
+    public static final int MAX_CLIPBOARD_HISTORY = 8;
+    private static final int MAX_CLIPBOARD_PAYLOAD_BYTES = 1_000_000;
     public static final int MAX_ROWS = 2_048;
     public static final int MAX_PREVIEW_CHARACTERS = 240_000;
 
@@ -24,8 +26,13 @@ public final class WorkbenchPackets {
 
     public static void register() {
         PayloadTypeRegistry.playC2S().register(LeftClick.TYPE, LeftClick.CODEC);
+        PayloadTypeRegistry.playC2S().register(ClipboardCopy.TYPE, ClipboardCopy.CODEC);
+        PayloadTypeRegistry.playC2S().registerLarge(ClipboardRequest.TYPE, ClipboardRequest.CODEC,
+                MAX_COMMAND_LENGTH * 3 + 32);
         PayloadTypeRegistry.playC2S().register(Request.TYPE, Request.CODEC);
         PayloadTypeRegistry.playS2C().register(Selection.TYPE, Selection.CODEC);
+        PayloadTypeRegistry.playS2C().registerLarge(ClipboardState.TYPE, ClipboardState.CODEC,
+                MAX_CLIPBOARD_PAYLOAD_BYTES);
         PayloadTypeRegistry.playS2C().register(Reply.TYPE, Reply.CODEC);
     }
 
@@ -47,6 +54,10 @@ public final class WorkbenchPackets {
 
     public enum SelectionUpdate { WORLD, OPEN, CLEARED, MODE_CHANGED }
 
+    public enum ClipboardOperation { SAVE_EDIT, RESTORE_HISTORY, CLEAR, UNDO_PASTE }
+
+    public enum ClipboardUpdate { OPEN, RESPONSE, CLOSE }
+
     public record LeftClick(Identifier dimension, BlockPos pos) implements CustomPacketPayload {
         public static final Type<LeftClick> TYPE = WorkbenchPackets.type("left_click");
         public static final StreamCodec<RegistryFriendlyByteBuf, LeftClick> CODEC = StreamCodec.composite(
@@ -55,6 +66,118 @@ public final class WorkbenchPackets {
 
         @Override
         public Type<LeftClick> type() {
+            return TYPE;
+        }
+    }
+
+    public record ClipboardCopy(Identifier dimension, BlockPos pos) implements CustomPacketPayload {
+        public static final Type<ClipboardCopy> TYPE = WorkbenchPackets.type("clipboard_copy");
+        public static final StreamCodec<RegistryFriendlyByteBuf, ClipboardCopy> CODEC = StreamCodec.composite(
+                Identifier.STREAM_CODEC, ClipboardCopy::dimension,
+                BlockPos.STREAM_CODEC, ClipboardCopy::pos, ClipboardCopy::new);
+
+        @Override
+        public Type<ClipboardCopy> type() {
+            return TYPE;
+        }
+    }
+
+    public record ClipboardRequest(ClipboardOperation operation, int panel, int revision, int historyIndex,
+                                   String command) implements CustomPacketPayload {
+        public static final Type<ClipboardRequest> TYPE = WorkbenchPackets.type("clipboard_request");
+        public static final StreamCodec<RegistryFriendlyByteBuf, ClipboardRequest> CODEC =
+                StreamCodec.ofMember(ClipboardRequest::write, ClipboardRequest::read);
+
+        private static ClipboardRequest read(RegistryFriendlyByteBuf buf) {
+            ClipboardOperation operation = buf.readEnum(ClipboardOperation.class);
+            int panel = buf.readVarInt();
+            int revision = buf.readVarInt();
+            if (operation == ClipboardOperation.SAVE_EDIT) {
+                return new ClipboardRequest(operation, panel, revision, buf.readVarInt(), buf.readUtf(MAX_COMMAND_LENGTH));
+            }
+            if (operation == ClipboardOperation.RESTORE_HISTORY) {
+                return new ClipboardRequest(operation, panel, revision, buf.readVarInt(), "");
+            }
+            return new ClipboardRequest(operation, panel, revision, -1, "");
+        }
+
+        private void write(RegistryFriendlyByteBuf buf) {
+            buf.writeEnum(operation);
+            buf.writeVarInt(panel);
+            buf.writeVarInt(revision);
+            if (operation == ClipboardOperation.SAVE_EDIT) {
+                buf.writeVarInt(historyIndex);
+                buf.writeUtf(command, MAX_COMMAND_LENGTH);
+            } else if (operation == ClipboardOperation.RESTORE_HISTORY) {
+                buf.writeVarInt(historyIndex);
+            }
+        }
+
+        @Override
+        public Type<ClipboardRequest> type() {
+            return TYPE;
+        }
+    }
+
+    public record ClipboardSource(Identifier dimension, BlockPos pos) {
+        private static ClipboardSource read(FriendlyByteBuf buf) {
+            return new ClipboardSource(buf.readIdentifier(), buf.readBlockPos());
+        }
+
+        private void write(FriendlyByteBuf buf) {
+            buf.writeIdentifier(dimension);
+            buf.writeBlockPos(pos);
+        }
+    }
+
+    public record ClipboardEntry(String command, Optional<ClipboardSource> source) {
+        private static ClipboardEntry read(FriendlyByteBuf buf) {
+            return new ClipboardEntry(buf.readUtf(MAX_COMMAND_LENGTH), buf.readOptional(ClipboardSource::read));
+        }
+
+        private void write(FriendlyByteBuf buf) {
+            buf.writeUtf(command, MAX_COMMAND_LENGTH);
+            buf.writeOptional(source, (buffer, origin) -> origin.write(buffer));
+        }
+    }
+
+    public record ClipboardState(int panel, int revision, Optional<ClipboardEntry> current, List<ClipboardEntry> history,
+                                 boolean canUndoPaste, boolean error, Component message,
+                                 ClipboardUpdate update) implements CustomPacketPayload {
+        public static final Type<ClipboardState> TYPE = WorkbenchPackets.type("clipboard_state");
+        public static final StreamCodec<RegistryFriendlyByteBuf, ClipboardState> CODEC =
+                StreamCodec.ofMember(ClipboardState::write, ClipboardState::read);
+
+        private static ClipboardState read(RegistryFriendlyByteBuf buf) {
+            int panel = buf.readVarInt();
+            int revision = buf.readVarInt();
+            Optional<ClipboardEntry> current = buf.readOptional(ClipboardEntry::read);
+            int count = buf.readVarInt();
+            if (count < 0 || count > MAX_CLIPBOARD_HISTORY) {
+                throw new DecoderException("Invalid command clipboard history size: " + count);
+            }
+            List<ClipboardEntry> history = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                history.add(ClipboardEntry.read(buf));
+            }
+            return new ClipboardState(panel, revision, current, history, buf.readBoolean(), buf.readBoolean(),
+                    ComponentSerialization.STREAM_CODEC.decode(buf), buf.readEnum(ClipboardUpdate.class));
+        }
+
+        private void write(RegistryFriendlyByteBuf buf) {
+            buf.writeVarInt(panel);
+            buf.writeVarInt(revision);
+            buf.writeOptional(current, (buffer, entry) -> entry.write(buffer));
+            buf.writeVarInt(history.size());
+            history.forEach(entry -> entry.write(buf));
+            buf.writeBoolean(canUndoPaste);
+            buf.writeBoolean(error);
+            ComponentSerialization.STREAM_CODEC.encode(buf, message);
+            buf.writeEnum(update);
+        }
+
+        @Override
+        public Type<ClipboardState> type() {
             return TYPE;
         }
     }

@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "commandworkbench:item/clipboard_tool"
+  }
+}

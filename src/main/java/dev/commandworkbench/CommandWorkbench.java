@@ -27,21 +27,32 @@ public final class CommandWorkbench implements ModInitializer {
     public static final String ID = "commandworkbench";
     public static final ResourceKey<Item> TOOL_KEY = ResourceKey.create(Registries.ITEM,
             Identifier.fromNamespaceAndPath(ID, "selection_tool"));
-    private static Item tool;
+    public static final ResourceKey<Item> CLIPBOARD_TOOL_KEY = ResourceKey.create(Registries.ITEM,
+            Identifier.fromNamespaceAndPath(ID, "clipboard_tool"));
+    private static Item selectionTool;
+    private static Item clipboardTool;
+
+    public enum Tool { SELECTION, CLIPBOARD, NONE }
 
     @Override
     public void onInitialize() {
-        tool = Registry.register(BuiltInRegistries.ITEM, TOOL_KEY,
+        selectionTool = Registry.register(BuiltInRegistries.ITEM, TOOL_KEY,
                 new Item(new Item.Properties().setId(TOOL_KEY).stacksTo(1)));
+        clipboardTool = Registry.register(BuiltInRegistries.ITEM, CLIPBOARD_TOOL_KEY,
+                new Item(new Item.Properties().setId(CLIPBOARD_TOOL_KEY).stacksTo(1)));
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.TOOLS_AND_UTILITIES)
-                .register(entries -> entries.accept(tool));
+                .register(entries -> {
+                    entries.accept(selectionTool);
+                    entries.accept(clipboardTool);
+                });
 
         WorkbenchPackets.register();
         SelectionService selections = new SelectionService();
+        ClipboardService clipboards = new ClipboardService();
         ServerPlayNetworking.registerGlobalReceiver(WorkbenchPackets.LeftClick.TYPE, (packet, context) -> {
             ServerPlayer player = context.player();
             BlockPos pos = packet.pos();
-            if (usingTool(player, InteractionHand.MAIN_HAND)
+            if (heldTool(player, InteractionHand.MAIN_HAND) == Tool.SELECTION
                     && player.level().dimension().identifier().equals(packet.dimension())
                     && player.isWithinBlockInteractionRange(pos, 1.0)
                     && player.level().getWorldBorder().isWithinBounds(pos)) {
@@ -51,45 +62,68 @@ public final class CommandWorkbench implements ModInitializer {
                 }
             }
         });
+        ServerPlayNetworking.registerGlobalReceiver(WorkbenchPackets.ClipboardCopy.TYPE,
+                (packet, context) -> clipboards.copy(context.player(), packet));
         ServerPlayNetworking.registerGlobalReceiver(WorkbenchPackets.Request.TYPE,
                 (packet, context) -> selections.handle(context.player(), packet));
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> selections.remove(handler.player));
-        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register(
-                (player, origin, destination) -> selections.sync(player));
-
-        AttackBlockCallback.EVENT.register((player, level, hand, pos, face) -> {
-            if (!usingTool(player, hand)) {
-                return InteractionResult.PASS;
-            }
-            return InteractionResult.FAIL;
+        ServerPlayNetworking.registerGlobalReceiver(WorkbenchPackets.ClipboardRequest.TYPE,
+                (packet, context) -> clipboards.handle(context.player(), packet));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            selections.remove(handler.player);
+            clipboards.remove(handler.player);
         });
+        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) -> {
+            selections.sync(player);
+            clipboards.invalidatePanel(player);
+        });
+
+        AttackBlockCallback.EVENT.register((player, level, hand, pos, face) ->
+                heldTool(player, hand) == Tool.NONE ? InteractionResult.PASS : InteractionResult.FAIL);
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
-            if (!usingTool(player, hand)) {
+            Tool tool = heldTool(player, hand);
+            if (tool == Tool.NONE) {
                 return InteractionResult.PASS;
             }
             if (player instanceof ServerPlayer serverPlayer) {
                 if (player.isShiftKeyDown()) {
-                    selections.open(serverPlayer);
-                } else {
+                    if (tool == Tool.SELECTION) {
+                        selections.open(serverPlayer);
+                    } else {
+                        clipboards.open(serverPlayer);
+                    }
+                } else if (tool == Tool.SELECTION) {
                     selections.pick(serverPlayer, hit.getBlockPos(), false);
+                } else {
+                    clipboards.paste(serverPlayer, hit.getBlockPos());
                 }
             }
             return InteractionResult.SUCCESS;
         });
         UseItemCallback.EVENT.register((player, level, hand) -> {
-            if (!usingTool(player, hand) || !player.isShiftKeyDown()) {
+            Tool tool = heldTool(player, hand);
+            if (tool == Tool.NONE || !player.isShiftKeyDown()) {
                 return InteractionResult.PASS;
             }
             if (player instanceof ServerPlayer serverPlayer) {
-                selections.open(serverPlayer);
+                if (tool == Tool.SELECTION) {
+                    selections.open(serverPlayer);
+                } else {
+                    clipboards.open(serverPlayer);
+                }
             }
             return InteractionResult.SUCCESS;
         });
     }
 
-    public static boolean usingTool(Player player, InteractionHand hand) {
-        return hand == InteractionHand.MAIN_HAND && !player.isSpectator()
-                && player.getMainHandItem().is(tool);
+    public static Tool heldTool(Player player, InteractionHand hand) {
+        if (hand != InteractionHand.MAIN_HAND || player.isSpectator()) {
+            return Tool.NONE;
+        }
+        var stack = player.getMainHandItem();
+        if (stack.is(selectionTool)) {
+            return Tool.SELECTION;
+        }
+        return stack.is(clipboardTool) ? Tool.CLIPBOARD : Tool.NONE;
     }
 
     public static MutableComponent message(String key, Object... args) {

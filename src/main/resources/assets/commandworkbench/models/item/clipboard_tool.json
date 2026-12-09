@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "commandworkbench:item/clipboard_tool"
+  }
+}

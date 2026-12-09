@@ -1,6 +1,10 @@
 package dev.commandworkbench.client;
 
 import dev.commandworkbench.CommandWorkbench;
+import dev.commandworkbench.CommandWorkbench.Tool;
+import dev.commandworkbench.WorkbenchPackets.ClipboardCopy;
+import dev.commandworkbench.WorkbenchPackets.ClipboardState;
+import dev.commandworkbench.WorkbenchPackets.ClipboardUpdate;
 import dev.commandworkbench.WorkbenchPackets.LeftClick;
 import dev.commandworkbench.WorkbenchPackets.PointChange;
 import dev.commandworkbench.WorkbenchPackets.Reply;
@@ -39,13 +43,18 @@ public final class WorkbenchClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         ClientPreAttackCallback.EVENT.register((client, player, clicks) -> {
-            if (!CommandWorkbench.usingTool(player, InteractionHand.MAIN_HAND)
-                    || !(client.hitResult instanceof BlockHitResult hit)
+            Tool tool = CommandWorkbench.heldTool(player, InteractionHand.MAIN_HAND);
+            if (tool == Tool.NONE || !(client.hitResult instanceof BlockHitResult hit)
                     || hit.getType() != HitResult.Type.BLOCK) {
                 return false;
             }
-            if (clicks > 0 && ClientPlayNetworking.canSend(LeftClick.TYPE)) {
-                ClientPlayNetworking.send(new LeftClick(player.level().dimension().identifier(), hit.getBlockPos()));
+            if (clicks > 0) {
+                Identifier dimension = player.level().dimension().identifier();
+                if (tool == Tool.SELECTION && ClientPlayNetworking.canSend(LeftClick.TYPE)) {
+                    ClientPlayNetworking.send(new LeftClick(dimension, hit.getBlockPos()));
+                } else if (tool == Tool.CLIPBOARD && ClientPlayNetworking.canSend(ClipboardCopy.TYPE)) {
+                    ClientPlayNetworking.send(new ClipboardCopy(dimension, hit.getBlockPos()));
+                }
             }
             return true;
         });
@@ -66,6 +75,13 @@ public final class WorkbenchClient implements ClientModInitializer {
                 screen.receive(packet);
             }
         });
+        ClientPlayNetworking.registerGlobalReceiver(ClipboardState.TYPE, (packet, context) -> {
+            if (packet.update() == ClipboardUpdate.OPEN) {
+                context.client().setScreen(new ClipboardScreen(packet));
+            } else if (context.client().screen instanceof ClipboardScreen screen) {
+                screen.receive(packet);
+            }
+        });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             selection = null;
             pointsByDimension.clear();
@@ -77,7 +93,7 @@ public final class WorkbenchClient implements ClientModInitializer {
         Minecraft client = Minecraft.getInstance();
         if (selection == null || client.level == null || client.player == null
                 || !client.level.dimension().identifier().equals(selection.dimension())
-                || !CommandWorkbench.usingTool(client.player, InteractionHand.MAIN_HAND)) {
+                || CommandWorkbench.heldTool(client.player, InteractionHand.MAIN_HAND) != Tool.SELECTION) {
             return;
         }
         if (selection.mode() == SelectionMode.FREE) {
